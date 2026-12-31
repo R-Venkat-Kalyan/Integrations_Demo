@@ -1541,21 +1541,178 @@ Elasticsearch. It is not called directly by `log.error()`.
 
 ### Common URL distinction
 
--   `/api/products/1` --- path variable identifies a specific resource.
--   `/api/products?id=1` --- query parameter filters the collection.
--   `/api/products/1/reviews?rating=1` --- nested resource path
-    identifies reviews for product 1; query parameter filters those
-    reviews by rating.
+# `@PathVariable` vs `@RequestParam` — Key Notes
 
-Spring annotations:
+## 1. Main difference
 
-``` java
-@PathVariable Long id
-@RequestParam Integer rating
+- **`@PathVariable`**: identifies which specific resource you want.
+- **`@RequestParam`**: provides additional criteria, usually to filter or refine a request.
+
+**Memory trick:**
+- Path variable → Which resource?
+- Request parameter → What condition or filter?
+
+## 2. `@PathVariable`
+
+Use it when the value is part of the resource's URL path and identifies that resource.
+
+### Endpoint
+
+```http
+GET /api/bookings/BKG101
 ```
 
-Rule of thumb: path variables identify resources and relationships;
-query parameters filter, sort, or paginate a collection.
+### Controller
+
+```java
+@GetMapping("/{bookingId}")
+public ResponseEntity<BookingResponse> getBooking(
+        @PathVariable String bookingId) {
+    return ResponseEntity.ok(bookingService.getBookingById(bookingId));
+}
+```
+
+Here, `BKG101` identifies the booking to retrieve.
+
+### Variations
+
+**Explicitly specify the path variable name:**
+
+```java
+@GetMapping("/{bookingId}")
+public ResponseEntity<BookingResponse> getBooking(
+        @PathVariable("bookingId") String id) {
+    // ...
+}
+```
+
+Use this when the Java parameter name differs from the URL placeholder, or when you want to make the mapping explicit.
+
+**Multiple path variables:**
+
+```http
+GET /api/events/EVT101/bookings/BKG101
+```
+
+```java
+@GetMapping("/{eventId}/bookings/{bookingId}")
+public ResponseEntity<?> getBooking(
+        @PathVariable String eventId,
+        @PathVariable String bookingId) {
+    // ...
+}
+```
+
+Use this when the URL represents a resource within another resource's context. Only model a nested URL when that relationship is meaningful to your API.
+
+## 3. `@RequestParam`
+
+Use it when the value is an additional query criterion, commonly for filtering, searching, pagination or sorting.
+
+### Endpoint
+
+```http
+GET /api/bookings?status=CONFIRMED
+```
+
+### Controller
+
+```java
+@GetMapping
+public ResponseEntity<List<BookingResponse>> getBookings(
+        @RequestParam BookingStatus status) {
+    // ...
+}
+```
+
+Here, `status` filters the booking collection.
+
+### Variations
+
+**Optional parameter:**
+
+```java
+@RequestParam(required = false) BookingStatus status
+```
+
+Use when the client may send the parameter or omit it.
+
+**Default value:**
+
+```java
+@RequestParam(defaultValue = "CONFIRMED") BookingStatus status
+```
+
+Use when a sensible default should apply if the client omits the parameter. `defaultValue` also makes the parameter non-required.
+
+**Explicit query parameter name:**
+
+```java
+@RequestParam("status") BookingStatus bookingStatus
+```
+
+Use when the query parameter name differs from the Java variable name, or to make the mapping explicit.
+
+**Multiple query parameters:**
+
+```http
+GET /api/bookings?status=CONFIRMED&customerId=CUST101
+```
+
+```java
+@GetMapping
+public ResponseEntity<?> getBookings(
+        @RequestParam(required = false) BookingStatus status,
+        @RequestParam(required = false) String customerId) {
+    // ...
+}
+```
+
+Use when the collection needs more than one optional filter.
+
+## 4. Using both together
+
+```http
+GET /api/products/101/reviews?rating=5
+```
+
+```java
+@GetMapping("/{productId}/reviews")
+public ResponseEntity<?> getReviews(
+        @PathVariable Long productId,
+        @RequestParam(required = false) Integer rating) {
+    // ...
+}
+```
+
+- `productId` identifies the product.
+- `rating` filters the reviews belonging to that product.
+
+This is a common and useful REST API pattern.
+
+## 5. Choosing the right endpoint
+
+| Endpoint | Meaning | Preferred annotation |
+|---|---|---|
+| `GET /api/products/101` | Retrieve one product | `@PathVariable` |
+| `GET /api/products?id=101` | Filter the product collection by ID | `@RequestParam` |
+| `GET /api/products/101/reviews?rating=5` | Reviews for product 101, filtered by rating | Both |
+
+Both of the first two endpoint styles are technically valid. However, when retrieving one known resource by its identifier, `/api/products/101` is generally clearer and more RESTful. Query parameters are more suitable for filtering a collection.
+
+## 6. Important points to remember
+
+- `@PathVariable` is normally required because it is part of the matched URL path.
+- `@RequestParam` is required by default. Use `required = false` when it is optional.
+- Use `defaultValue` when an omitted query parameter should receive a fallback value.
+- Query parameters are commonly used for filters, search, pagination and sorting.
+- A missing required query parameter or an invalid value (for example, text where an integer is expected) normally results in HTTP `400 Bad Request`.
+- Do not put every value in the path. Choose based on whether it identifies the resource or refines the request.
+
+## Quick interview answer
+
+`@PathVariable` extracts a value from the URI path and is generally used to identify a specific resource, such as `/api/bookings/BKG101`. `@RequestParam` extracts a query-string value and is generally used for optional filters or criteria, such as `/api/bookings?status=CONFIRMED`. They can be combined when a request identifies a resource and also needs filtering, such as `/api/products/101/reviews?rating=5`.
+
 
 ------------------------------------------------------------------------
 
